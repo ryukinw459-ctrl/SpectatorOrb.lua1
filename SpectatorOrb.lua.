@@ -1,0 +1,109 @@
+-- [[ SPECTATOR ORB V5 - COMPANION & STABLE DRONE ]]
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local controlandoBolinha = false
+local bolinha = nil
+local velocityMotor = nil
+local velocidadeVoo = 45
+local direcaoVertical = 0
+
+local cicloCores = {
+    Color3.fromRGB(255, 255, 255),
+    Color3.fromRGB(255, 215, 0),
+    Color3.fromRGB(255, 120, 0)
+}
+
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+if PlayerGui:FindFirstChild("OrbeControlHub") then PlayerGui.OrbeControlHub:Destroy() end
+
+-- UI
+local ScreenGui = Instance.new("ScreenGui", PlayerGui); ScreenGui.Name = "OrbeControlHub"
+local function criarBotao(nome, texto, tamanho, posicao, cor)
+    local btn = Instance.new("TextButton", ScreenGui)
+    btn.Name = nome; btn.Size = tamanho; btn.Position = posicao
+    btn.BackgroundColor3 = Color3.fromRGB(15, 15, 15); btn.BackgroundTransparency = 0.2
+    btn.Text = texto; btn.TextColor3 = cor; btn.TextSize = 14
+    btn.Font = Enum.Font.GothamBold; btn.Active = true; btn.Draggable = true
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+    local stroke = Instance.new("UIStroke", btn); stroke.Color = cor; stroke.Thickness = 2
+    return btn
+end
+
+local MainBtn = criarBotao("MainBtn", "🔮 CONTROL ORB", UDim2.new(0, 100, 0, 100), UDim2.new(0.5, -50, 0.15, 0), Color3.fromRGB(255, 215, 0))
+local UpBtn = criarBotao("UpBtn", "▲", UDim2.new(0, 60, 0, 60), UDim2.new(1, -80, 0.5, -65), Color3.fromRGB(255, 255, 255)); UpBtn.Visible = false
+local DownBtn = criarBotao("DownBtn", "▼", UDim2.new(0, 60, 0, 60), UDim2.new(1, -80, 0.5, 15), Color3.fromRGB(255, 255, 255)); DownBtn.Visible = false
+
+UpBtn.MouseButton1Down:Connect(function() direcaoVertical = 1 end)
+UpBtn.MouseButton1Up:Connect(function() direcaoVertical = 0 end)
+DownBtn.MouseButton1Down:Connect(function() direcaoVertical = -1 end)
+DownBtn.MouseButton1Up:Connect(function() direcaoVertical = 0 end)
+
+-- FUNÇÃO PARA CRIAR OU PEGAR O ORBE
+local function atualizarOrbe()
+    if not bolinha then
+        bolinha = Instance.new("Part")
+        bolinha.Shape = Enum.PartType.Ball; bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
+        bolinha.Material = Enum.Material.Neon; bolinha.CanCollide = false
+        bolinha.Anchored = false
+        bolinha.Parent = workspace
+        
+        local att = Instance.new("Attachment", bolinha)
+        velocityMotor = Instance.new("LinearVelocity", bolinha)
+        velocityMotor.Attachment0 = att
+        velocityMotor.MaxForce = 100000
+        
+        local antiGrav = Instance.new("BodyForce", bolinha)
+        antiGrav.Force = Vector3.new(0, bolinha:GetMass() * workspace.Gravity, 0)
+    end
+end
+
+MainBtn.MouseButton1Click:Connect(function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    
+    controlandoBolinha = not controlandoBolinha
+    if controlandoBolinha then
+        root.Anchored = true
+        MainBtn.Text = "❌ RETURN"
+        UpBtn.Visible = true; DownBtn.Visible = true
+        atualizarOrbe()
+        bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+        Camera.CameraSubject = bolinha
+    else
+        root.Anchored = false
+        MainBtn.Text = "🔮 CONTROL ORB"
+        UpBtn.Visible = false; DownBtn.Visible = false
+        Camera.CameraSubject = char:FindFirstChildOfClass("Humanoid")
+    end
+end)
+
+-- LOOP DE COMPANION E MOVIMENTO
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    if controlandoBolinha and bolinha and velocityMotor then
+        -- MODO PILOTO
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        velocityMotor.VectorVelocity = (hum.MoveDirection * velocidadeVoo) + (Vector3.new(0, direcaoVertical, 0) * velocidadeVoo)
+    else
+        -- MODO COMPANION (SEGUE O PLAYER)
+        if not bolinha then atualizarOrbe() end
+        local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
+        local direcao = (posAlvo - bolinha.Position) * 5 -- Força magnética
+        velocityMotor.VectorVelocity = direcao
+    end
+    
+    -- EFEITO CORES
+    local tempo = os.clock()
+    local progresso = (tempo * 0.7) % #cicloCores
+    local indice = math.floor(progresso) + 1
+    local proximo = (indice % #cicloCores) + 1
+    bolinha.Color = cicloCores[indice]:Lerp(cicloCores[proximo], progresso % 1)
+end)
